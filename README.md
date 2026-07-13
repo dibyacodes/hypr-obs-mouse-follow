@@ -27,6 +27,13 @@ A Lua script for OBS Studio that pans a scaled Display Capture to follow the mou
 
 After adding the script in OBS (via `Tools` > `Scripts` > `+`), you'll need to configure the following settings:
 
+- **Configuring Hyprland**
+  After adding the script, for it to toggle globally across any display, you need to make the shortcut (`Alt+``) recognisable globally. `Alt+`` is the default shortcut that will help you zoom in and out. For Hyprland, go to our `hyprland.conf` and add the following bind :
+
+  `bind = ALT, grave, exec, bash -c 'F=/tmp/hypr_zoom; [ "$(cat $F 2>/dev/null)" = "1" ] && echo 0 > $F || echo 1 > $F'`
+
+Note : You can replace Alt + grave with any shortcut you want, it will be available globally.
+
 - **Source Name**  
   The exact name of the display capture source you want the script to control. Make sure it matches the source name in your current scene.
 
@@ -55,9 +62,6 @@ I've only tested the script on my 2560x1440 display, however, there's no reason 
 ## Maintenance
 I will be maintaining this script going forward, so get in touch if you have any issues or feature requests.
 
-### Planned features
-- [ ] Shortcut to toggle zoom in/out
-- [ ] Shortcut to toggle following
 
 ## License
 
