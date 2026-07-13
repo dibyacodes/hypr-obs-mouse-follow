@@ -10,25 +10,54 @@
 obs = obslua
 
 -- Settings
-local source_name = ""
+local source_name = "Screen Capture (PipeWire)"
 local interval_ms = 50
-local display_width = 2560
-local display_height = 1440
-local output_width = 1080
-local output_height = 1920
-local zoom_scale = 1.58125
+local display_width = 1920
+local display_height = 1080
+local output_width = 1920
+local output_height = 1080
+local zoom_scale = 1.8
 local smoothing_factor = 0.1
 
 local timer = nil
 local current_x = -1
 local current_y = -1
+local enabled = true
+local toggle_file = "/tmp/hypr_zoom"
+local last_toggle_state = "1"
+
+function script_load(settings)
+    local f = io.open(toggle_file, "w")
+    if f then
+        f:write("1")
+        f:close()
+    end
+end
+
+function reset_source(source_name)
+    local scene = obs.obs_frontend_get_current_scene()
+    if not scene then return end
+    local scene_source = obs.obs_scene_from_source(scene)
+    local scene_item = obs.obs_scene_find_source(scene_source, source_name)
+    if scene_item then
+        local bounds = obs.vec2()
+        bounds.x = display_width
+        bounds.y = display_height
+        obs.obs_sceneitem_set_bounds(scene_item, bounds)
+        local pos = obs.vec2()
+        pos.x = 0
+        pos.y = 0
+        obs.obs_sceneitem_set_pos(scene_item, pos)
+    end
+    obs.obs_source_release(scene)
+end
 
 -- Get mouse position using hyprctl
 function get_mouse_position()
     local cmd = "hyprctl cursorpos"
     local handle = io.popen(cmd)
     if not handle then return nil end
-    
+
     local output = handle:read("*a")
     handle:close()
 
@@ -38,38 +67,56 @@ end
 
 -- Update the position of the source based on the mouse position.
 function update_crop()
+    local f = io.open(toggle_file, "r")
+    if f then
+        local state = f:read("*a"):match("^%s*(.-)%s*$") or "1"
+        f:close()
+        if state ~= last_toggle_state then
+            last_toggle_state = state
+            enabled = (state == "1")
+            if enabled then
+                set_source_size(source_name)
+            else
+                reset_source(source_name)
+            end
+            return
+        end
+    end
+    if not enabled then return end
     local x, y = get_mouse_position()
     if not x then return end
 
     if current_x == -1 then current_x = x end
     if current_y == -1 then current_y = y end
 
-    current_x = current_x + (x - current_x) * smoothing_factor
-    current_y = current_y + (y - current_y) * smoothing_factor
+    current_x  = current_x + (x - current_x) * smoothing_factor
+    current_y  = current_y + (y - current_y) * smoothing_factor
 
-    local left = math.min(math.max(current_x * zoom_scale - output_width  / 2, 0), display_width  * zoom_scale - output_width)
-    local top  = math.min(math.max(current_y * zoom_scale - output_height / 2, 0), display_height * zoom_scale - output_height) 
-    
+    local left = math.min(math.max(current_x * zoom_scale - output_width / 2, 0),
+        display_width * zoom_scale - output_width)
+    local top  = math.min(math.max(current_y * zoom_scale - output_height / 2, 0),
+        display_height * zoom_scale - output_height)
+
     set_source_position(source_name, -left, -top)
 end
 
 -- Set the transform position of a source to (x, y).
 function set_source_position(source_name, x, y)
-  local scene = obs.obs_frontend_get_current_scene()
-  if not scene then return end
-  
-  local scene_source = obs.obs_scene_from_source(scene)
-  local scene_item = obs.obs_scene_find_source(scene_source, source_name)
-  
-  if scene_item then
-    local pos = obs.vec2()
-    pos.x = x
-    pos.y = y
-    
-    obs.obs_sceneitem_set_pos(scene_item, pos)
-  end
-  
-  obs.obs_source_release(scene)
+    local scene = obs.obs_frontend_get_current_scene()
+    if not scene then return end
+
+    local scene_source = obs.obs_scene_from_source(scene)
+    local scene_item = obs.obs_scene_find_source(scene_source, source_name)
+
+    if scene_item then
+        local pos = obs.vec2()
+        pos.x = x
+        pos.y = y
+
+        obs.obs_sceneitem_set_pos(scene_item, pos)
+    end
+
+    obs.obs_source_release(scene)
 end
 
 function set_source_size(source_name)
@@ -112,7 +159,8 @@ function script_properties()
     obs.obs_properties_add_int(props, "output_width", "Output Width", 0, 9999, 1)
     obs.obs_properties_add_int(props, "output_height", "Output Height", 0, 9999, 1)
     obs.obs_properties_add_float(props, "zoom_scale", "Zoom Scale", 1, 10, 0.25)
-    obs.obs_properties_add_float(props, "smoothing_factor", "Smoothing Factor (0.01 = very slow/smooth, 1 = no smoothing)", 0.01, 1, 0.25)
+    obs.obs_properties_add_float(props, "smoothing_factor",
+        "Smoothing Factor (0.01 = very slow/smooth, 1 = no smoothing)", 0.01, 1, 0.25)
     return props
 end
 
@@ -126,9 +174,9 @@ function script_update(settings)
     output_width = obs.obs_data_get_int(settings, "output_width")
     output_height = obs.obs_data_get_int(settings, "output_height")
     zoom_scale = obs.obs_data_get_double(settings, "zoom_scale")
-    smooting_factor = obs.obs_data_get_double(settings, "smoothing_factor")
+    smoothing_factor = obs.obs_data_get_double(settings, "smoothing_factor")
 
-    set_source_size(source_name) 
+    set_source_size(source_name)
 
     if timer then obs.timer_remove(timer) end
     if source_name ~= "" then
